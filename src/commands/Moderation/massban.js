@@ -2,19 +2,9 @@ const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 
 module.exports = {
   data: new SlashCommandBuilder()
-    .setName("nuke")
-    .setDescription("Kick or ban all members from the server")
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .addStringOption((option) =>
-      option
-        .setName("action")
-        .setDescription("Choose whether to kick or ban everyone")
-        .setRequired(true)
-        .addChoices(
-          { name: "Kick", value: "kick" },
-          { name: "Ban", value: "ban" }
-        )
-    )
+    .setName("banverified")
+    .setDescription('Ban all members with the "verified" role')
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addStringOption((option) =>
       option
         .setName("reason")
@@ -25,44 +15,52 @@ module.exports = {
   async execute(interaction) {
     await interaction.deferReply({ ephemeral: true });
 
-    const action = interaction.options.getString("action");
     const reason =
       interaction.options.getString("reason") ||
-      `Executed by ${interaction.user.tag}`;
+      `Role ban (verified) executed by ${interaction.user.tag}`;
 
-    // Fetch all members in the server
-    const members = await interaction.guild.members.fetch();
+    // Find the role named "verified" (case-insensitive)
+    const verifiedRole = interaction.guild.roles.cache.find(
+      (role) => role.name.toLowerCase() === "verified"
+    );
 
-    const targets = members.filter(
+    if (!verifiedRole) {
+      return interaction.editReply(
+        'Could not find a role named `"verified"` in this server.'
+      );
+    }
+
+    // Fetch all members to ensure the role cache is complete
+    await interaction.guild.members.fetch();
+
+    const targets = verifiedRole.members.filter(
       (member) =>
         member.id !== interaction.user.id &&
         member.id !== interaction.client.user.id &&
         member.id !== interaction.guild.ownerId &&
-        (action === "ban" ? member.bannable : member.kickable)
+        member.bannable
     );
 
     if (targets.size === 0) {
-      return interaction.editReply("No actionable members found to remove.");
+      return interaction.editReply(
+        `No bannable members found with the **${verifiedRole.name}** role.`
+      );
     }
 
-    let successCount = 0;
-    let failCount = 0;
+    let bannedCount = 0;
+    let failedCount = 0;
 
     for (const [, member] of targets) {
       try {
-        if (action === "ban") {
-          await member.ban({ reason });
-        } else {
-          await member.kick(reason);
-        }
-        successCount++;
+        await member.ban({ reason });
+        bannedCount++;
       } catch (err) {
-        failCount++;
+        failedCount++;
       }
     }
 
     await interaction.editReply(
-      `Action complete (${action}).\n**Removed:** ${successCount} | **Failed/Skipped:** ${failCount}`
+      `Finished banning members with **${verifiedRole.name}**.\n**Banned:** ${bannedCount} | **Failed/Skipped:** ${failedCount}`
     );
   },
 };
