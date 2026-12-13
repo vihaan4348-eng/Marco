@@ -7,7 +7,7 @@ module.exports = {
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addStringOption((option) =>
       option
-        .setName("user_ids")
+        .setName("@everyone")
         .setDescription("Space or comma-separated user IDs to ban")
         .setRequired(true)
     )
